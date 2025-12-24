@@ -4,12 +4,14 @@ Evaluation runner that drives the full analogy pipeline.
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from llm_clients import LLMClient, load_model
+
 from .loader import AnalogyItem, load_corpus
-from .llm import OpenAIWrapper
 from .parser import normalize_mapping_output
 from .prompts import classification_prompt, mapping_prompt, quality_prompt, schema_prompt
 from .export import export_results_csv, export_results_json
@@ -34,11 +36,11 @@ class LLMOutputs:
     is_analogy: Optional[bool]
 
 
-def run_all_prompts(item: AnalogyItem, llm: OpenAIWrapper) -> LLMOutputs:
-    quality_raw = coerce_json(llm.complete(quality_prompt(item)))
-    mapping_raw = normalize_mapping_output(coerce_json(llm.complete(mapping_prompt(item))))
-    schema_raw = coerce_json(llm.complete(schema_prompt(item)))
-    class_raw = coerce_json(llm.complete(classification_prompt(item)))
+def run_all_prompts(item: AnalogyItem, llm: LLMClient) -> LLMOutputs:
+    quality_raw = coerce_json(llm.generate(_render_messages(quality_prompt(item))))
+    mapping_raw = normalize_mapping_output(coerce_json(llm.generate(_render_messages(mapping_prompt(item)))))
+    schema_raw = coerce_json(llm.generate(_render_messages(schema_prompt(item))))
+    class_raw = coerce_json(llm.generate(_render_messages(classification_prompt(item))))
 
     quality = float(quality_raw.get("quality")) if "quality" in quality_raw else None
     schema = str(schema_raw.get("schema", ""))
@@ -79,7 +81,20 @@ def _condition_label(condition: str) -> bool:
     return True  # near/far/unknown treated as analogies
 
 
-def run_evaluation(corpus: List[AnalogyItem], llm: OpenAIWrapper, embedding_model: str = "all-MiniLM-L6-v2") -> Dict[str, Any]:
+def _render_messages(messages: List[Dict[str, str]]) -> str:
+    """
+    Convert chat-style messages to a plain text prompt for LLM clients that expect a single string.
+    """
+
+    parts = []
+    for m in messages:
+        role = m.get("role", "user").upper()
+        content = m.get("content", "")
+        parts.append(f"{role}:\n{content}")
+    return "\n\n".join(parts)
+
+
+def run_evaluation(corpus: List[AnalogyItem], llm: LLMClient, embedding_model: str = "all-MiniLM-L6-v2") -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     model_scores: List[float] = []
     human_scores: List[float] = []
@@ -132,7 +147,41 @@ def export_results(results: Dict[str, Any], csv_path: str, json_path: Optional[s
 
 
 if __name__ == "__main__":
-    corpus = load_corpus("./corpus/")
-    llm = OpenAIWrapper(model="gpt-4o")
+    parser = argparse.ArgumentParser(description="Run analogy evaluation pipeline.")
+    parser.add_argument(
+        "--corpus",
+        type=str,
+        default="./corpus/",
+        help="Path to corpus root (defaults to ./corpus/).",
+    )
+    parser.add_argument(
+        "--model",
+        type=str,
+        default="meta-llama/Llama-3.1-8B-Instruct",
+        help="LLM model name (default: LLaMA-3.1 8B Instruct).",
+    )
+    parser.add_argument(
+        "--provider",
+        type=str,
+        default="local",
+        choices=["local", "hf"],
+        help="LLM provider (default: local for transformers/vLLM).",
+    )
+    parser.add_argument(
+        "--csv",
+        type=str,
+        default="analogy_pipeline_output.csv",
+        help="Path to write CSV results (default: analogy_pipeline_output.csv).",
+    )
+    parser.add_argument(
+        "--json",
+        type=str,
+        default=None,
+        help="Optional path to write JSON results (default: same stem as CSV).",
+    )
+    args = parser.parse_args()
+
+    corpus = load_corpus(args.corpus)
+    llm = load_model(args.provider, args.model)
     results = run_evaluation(corpus, llm=llm)
-    export_results(results, "analogy_pipeline_output.csv")
+    export_results(results, args.csv, json_path=args.json)
