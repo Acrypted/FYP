@@ -1,0 +1,35 @@
+services:
+  eval:
+    build: .
+    container_name: fyp-eval
+    working_dir: /app
+    volumes:
+      # Hugging Face + sentence-transformers cache and optionally local model weights
+      - ./models:/models
+      # If your repo has a corpus folder, mount it (adjust if different)
+      - ./corpus:/app/corpus
+      # Persist outputs
+      - ./outputs:/app/outputs
+    environment:
+      - HF_HOME=/models/.cache
+      - TRANSFORMERS_CACHE=/models/.cache
+      - SENTENCE_TRANSFORMERS_HOME=/models/.cache
+      # If your llm client uses OpenAI-compatible env vars:
+      # - OPENAI_BASE_URL=http://host.docker.internal:8000/v1
+      # - OPENAI_API_KEY=not-needed
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: [gpu]
+    # IMPORTANT: your evaluate.py uses relative imports (from .loader etc.).
+    # That typically means you must run it as a module within its package.
+    # Adjust the module path below to match your project structure.
+    command: >
+      python -m evaluate
+      --corpus ./corpus
+      --provider local
+      --model meta-llama/Llama-3.1-8B-Instruct
+      --csv ./outputs/analogy_pipeline_output.csv
+
