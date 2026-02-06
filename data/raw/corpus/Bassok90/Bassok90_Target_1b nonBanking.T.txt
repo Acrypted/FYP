@@ -1,0 +1,12 @@
+90 Bassok.
+
+A certain car has a leak in its exhaust
+system. Each successive time that the
+car's accelerator pedal is pressed, 0.6%
+more carbon monoxide is released
+into the air. If 0.2 ml of carbon monoxide
+were released with the 1st press
+of the pedal, how many ml will have
+been released into the air altogether
+during the first 10 presses of the pedal?
+

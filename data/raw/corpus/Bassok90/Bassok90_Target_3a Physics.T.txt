@@ -1,0 +1,7 @@
+90 Bassok.
+
+What is the acceleration (increase in
+speed each second) of a train, if its speed
+increased uniformly from 15 m/s at the
+beginning of the 1st second, to 45 m/s at
+the end of the 12th second? 

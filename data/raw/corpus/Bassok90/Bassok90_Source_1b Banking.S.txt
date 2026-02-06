@@ -1,0 +1,10 @@
+90 Bassok.
+
+Mr. Daniel is repaying a loan he received
+from the bank. Each successive
+month he agreed to repay 6% more
+than during the previous month. If he
+paid $20 during the 1st month, what
+is the total amount of money that he
+will have repaid on the loan when he
+makes his 10th payment?

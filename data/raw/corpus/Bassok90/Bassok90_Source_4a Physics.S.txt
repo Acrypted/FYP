@@ -1,0 +1,12 @@
+90 Bassok.
+
+A certain solution forms a precipitate
+at the bottom of its container. The precipitate
+starts forming at a rate of 13.7
+mg per second. As the precipitation proceeds,
+the concentration of the solution
+changes, and the precipitation rate constantly
+decreases by 1.2 mg per second
+every second. What is the total amount
+of precipitate that is formed during this
+period of 10 s? 

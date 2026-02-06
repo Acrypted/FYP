@@ -1,0 +1,14 @@
+
+A tumor was located in the interior of a patient’s body.
+A doctor wanted to destroy the tumor with rays.
+The doctor wanted to prevent the rays from destroying healthy tissue.
+As a result the high-intensity rays could not be applied to the tumor along
+
+However, high-intensity rays were needed to destroy the tumor.
+So applying one low-intensity ray would not succeed.
+
+The doctor therefore divided the rays into several low-intensity rays.
+He positioned the low-intensity rays at multiple locations around the
+patient’s body.
+The low-intensity rays simultaneously converged on the tumor.
+In this way the rays destroyed the tumor.
