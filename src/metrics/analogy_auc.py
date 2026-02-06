@@ -4,15 +4,13 @@ Analogy vs non-analogy AUC metric.
 
 from __future__ import annotations
 
-from typing import Iterable, Sequence
+from typing import Iterable, Sequence, Optional
 
 
 def _auc(scores: Sequence[float], labels: Sequence[int]) -> float:
     # Mann-Whitney U based AUC
     positives = [(s, l) for s, l in zip(scores, labels) if l == 1]
     negatives = [(s, l) for s, l in zip(scores, labels) if l == 0]
-    if not positives or not negatives:
-        return 0.0
     rank_pairs = sorted([(s, l) for s, l in zip(scores, labels)], key=lambda x: x[0])
     rank_sum_pos = 0.0
     tie_group = []
@@ -30,9 +28,15 @@ def _auc(scores: Sequence[float], labels: Sequence[int]) -> float:
     return u / (n1 * n0)
 
 
-def analogy_auc(model_scores: Iterable[float], labels: Iterable[int]) -> float:
+def analogy_auc(model_scores: Iterable[float], labels: Iterable[int]) -> Optional[float]:
     scores = list(model_scores)
     lbls = list(labels)
     if not scores or len(scores) != len(lbls):
-        return 0.0
+        return None
+    if any(l not in {0, 1} for l in lbls):
+        return None
+    positives = sum(1 for l in lbls if l == 1)
+    negatives = sum(1 for l in lbls if l == 0)
+    if positives == 0 or negatives == 0:
+        return None
     return float(_auc(scores, lbls))

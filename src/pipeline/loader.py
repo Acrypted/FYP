@@ -78,11 +78,19 @@ def _parse_human_rating(filename: str, text: str) -> Optional[float]:
     return None
 
 
-def _derive_base_id(tokens: List[str], role: str, condition: str) -> str:
+def _derive_base_id(tokens: List[str], role: str, condition: str, path: Path) -> str:
     drop_tokens = set(ROLE_KEYWORDS.get(role, [])) | set(CONDITION_KEYWORDS.get(condition, []))
-    filtered = [tok for tok in tokens if tok not in drop_tokens]
-    base_id = "_".join(filtered) or "analogy"
-    return base_id
+    if role != "unknown":
+        # take tokens before the role marker when possible to align source/target variants
+        try:
+            role_idx = next(i for i, t in enumerate(tokens) if t in ROLE_KEYWORDS.get(role, []))
+            candidate = [t for t in tokens[:role_idx] if t not in drop_tokens]
+        except StopIteration:
+            candidate = [t for t in tokens if t not in drop_tokens]
+    else:
+        candidate = [t for t in tokens if t not in drop_tokens]
+    base_id = "_".join(candidate) or path.parent.name or "analogy"
+    return base_id.lower()
 
 
 def _read_story(path: Path) -> Tuple[str, Optional[float]]:
@@ -111,7 +119,7 @@ def load_corpus(root: str) -> List[AnalogyItem]:
         tokens = _tokenise_stem(path.name)
         role = _detect_role(tokens)
         condition = _detect_condition(tokens)
-        base_id = _derive_base_id(tokens, role, condition)
+        base_id = _derive_base_id(tokens, role, condition, path)
         group_key = f"{base_id}:{condition}"
 
         entry = grouped.setdefault(

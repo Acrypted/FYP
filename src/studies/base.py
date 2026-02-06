@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Mapping, Optional, Protocol, Tuple
+
+
+@dataclass
+class ParsedMappings:
+    mapped_concepts: List[Dict[str, str]]  # {"src":..., "tgt":...}
+    mapped_relations: List[Dict[str, object]]  # {"src_relation":..., "tgt_relation":..., "arg_map":{...}}
+    quality_score: Optional[float]
+    predicted_solution: str
+    parse_error: bool = False
+
+
+@dataclass
+class CanonicalItem:
+    id: str
+    study: str
+    task_type: str
+    condition: Optional[str]
+    source_text: str
+    target_text: str
+    gold_is_analogy: Optional[int]
+    human_rating: Optional[float]
+    gold_key_concepts: Optional[List[str]]
+    gold_key_relations: Optional[List[str]]
+    gold_inferences: Optional[List[str]]
+    model_output_raw: Optional[str] = None
+    parsed: Optional[ParsedMappings] = None
+
+
+class StudySpec(Protocol):
+    name: str
+
+    def load_items(self, root: str) -> List[CanonicalItem]:
+        ...
+
+    def build_prompt(self, item: CanonicalItem) -> str:
+        ...
+
+    def parse_output(self, raw: str) -> ParsedMappings:
+        ...
+
+    def metrics_applicable(self, item: CanonicalItem) -> Mapping[str, bool]:
+        ...

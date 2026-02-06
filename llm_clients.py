@@ -7,11 +7,21 @@ import os
 from abc import ABC, abstractmethod
 from typing import Dict, List, Optional, Union, Tuple
 
-import requests
 from huggingface_hub import InferenceClient
-from transformers import AutoModelForCausalLM, AutoTokenizer, TextGenerationPipeline
+from transformers import AutoModelForCausalLM, AutoTokenizer, TextGenerationPipeline, BitsAndBytesConfig
 import torch
 
+# Compatibility shim: handle older torch builds where is_autocast_enabled takes no args.
+if hasattr(torch, "is_autocast_enabled"):
+    try:
+        torch.is_autocast_enabled("cpu")  # type: ignore[arg-type]
+    except TypeError:
+        _orig_is_autocast_enabled = torch.is_autocast_enabled
+
+        def _shim_is_autocast_enabled(device_type: str | None = None):
+            return _orig_is_autocast_enabled()
+
+        torch.is_autocast_enabled = _shim_is_autocast_enabled  # type: ignore[assignment]
 
 class LLMClient(ABC):
     """Abstract base for all LLM clients."""
@@ -44,6 +54,7 @@ class HFClient(LLMClient):
 MODEL_ALIASES: Dict[str, Tuple[str, str]] = {
     "llama-3.1-8b": ("local", "meta-llama/Llama-3.1-8B-Instruct"),
     "llama-3.3-70b": ("local", "meta-llama/Llama-3.3-70B-Instruct"),
+    "qwen-1.5b": ("local", "Qwen/Qwen2.5-1.5B-Instruct"),
 }
 
 
@@ -59,23 +70,49 @@ class LocalHFClient(LLMClient):
         self.model_name = model
         self.max_new_tokens = max_new_tokens
         self.temperature = temperature
-        auth = os.environ.get("HUGGINGFACEHUB_API_TOKEN")
+        token = os.environ.get("HUGGINGFACEHUB_API_TOKEN")
         use_cuda = torch.cuda.is_available()
         device_map = "auto" if use_cuda else None
-        torch_dtype = torch.float16 if use_cuda else torch.float32
+        dtype = torch.float16 if use_cuda else torch.float32
+        offload_folder = os.environ.get("OFFLOAD_FOLDER", "/app/offload_cache")
+        quant_4bit = os.environ.get("LLM_4BIT", "1") == "1" and use_cuda
 
-        self.tokenizer = AutoTokenizer.from_pretrained(model, use_auth_token=auth)
+        # Patch missing set_submodule for older torch builds (needed by some models such as Qwen2).
+        if not hasattr(torch.nn.Module, "set_submodule"):
+            def set_submodule(self, target: str, module: torch.nn.Module) -> torch.nn.Module:
+                if target is None or target == "":
+                    raise ValueError("target must be a non-empty string")
+                atoms = target.split(".")
+                mod = self
+                for item in atoms[:-1]:
+                    mod = getattr(mod, item)
+                setattr(mod, atoms[-1], module)
+                return self
+            torch.nn.Module.set_submodule = set_submodule  # type: ignore[attr-defined]
+
+        self.tokenizer = AutoTokenizer.from_pretrained(model, token=token, trust_remote_code=True)
+        quant_config = None
+        if quant_4bit:
+            quant_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=dtype,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+            )
         self.model = AutoModelForCausalLM.from_pretrained(
             model,
-            use_auth_token=auth,
+            token=token,
+            trust_remote_code=True,
             device_map=device_map,
-            torch_dtype=torch_dtype,
+            dtype=None if quant_config else dtype,
+            quantization_config=quant_config,
             low_cpu_mem_usage=not use_cuda,
+            offload_folder=offload_folder if not use_cuda else None,
         )
+        # When loaded with accelerate/device_map, pipeline must not force device
         self.pipeline = TextGenerationPipeline(
             model=self.model,
             tokenizer=self.tokenizer,
-            device=0 if use_cuda else -1,
         )
 
     def generate(self, prompt: str) -> str:

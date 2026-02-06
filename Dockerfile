@@ -7,7 +7,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     HF_HOME=/models/.cache \
     TRANSFORMERS_CACHE=/models/.cache \
     SENTENCE_TRANSFORMERS_HOME=/models/.cache \
-    TOKENIZERS_PARALLELISM=false
+    TOKENIZERS_PARALLELISM=false \
+    PYTHONPATH=/app/src:/app
 
 WORKDIR /app
 
@@ -24,6 +25,8 @@ RUN pip install --upgrade pip \
 # Copy project code
 COPY . /app
 
-# Default: show help (you’ll override this in docker compose)
-CMD ["python", "-m", "evaluate", "--help"]
+# Default: show help (overridden by docker-compose)
+CMD ["python", "-m", "src.eval.run", "--help"]
+
+
 

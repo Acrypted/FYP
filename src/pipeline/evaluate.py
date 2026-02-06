@@ -19,10 +19,9 @@ from ..metrics.analogy_auc import analogy_auc
 from ..metrics.analogy_quality_corr import analogy_quality_correlation
 from ..metrics.concept_coverage import concept_coverage
 from ..metrics.concept_similarity import concept_semantic_similarity
-from ..metrics.inference_f1 import inference_f1
+from ..metrics.classification_f1 import classification_f1
 from ..metrics.mapping_size import mapping_size
 from ..metrics.relational_coverage import relational_coverage
-from ..metrics.structural_consistency import structural_consistency_score
 from ..utils.json_utils import coerce_json
 
 
@@ -60,11 +59,13 @@ def run_all_prompts(item: AnalogyItem, llm: LLMClient) -> LLMOutputs:
 
 def _compute_per_item_metrics(item: AnalogyItem, outputs: LLMOutputs, embedding_model: str = "all-MiniLM-L6-v2") -> Dict[str, Any]:
     mapped_concepts = outputs.mapped_nouns + outputs.mapped_verbs
-    struct_score = structural_consistency_score(outputs.mapped_relations)
+    # Structural consistency requires structured relation mappings; the generic prompt emits strings, so skip.
+    struct_score = None
     concept_sim = concept_semantic_similarity(mapped_concepts, model_name=embedding_model)
     map_size = mapping_size(outputs.mapped_nouns, outputs.mapped_verbs, outputs.mapped_relations)
-    concept_cov = concept_coverage(mapped_concepts, item.source_text, item.target_text)
-    rel_cov = relational_coverage(outputs.mapped_relations)
+    # Coverage metrics require gold denominators; undefined here.
+    concept_cov = concept_coverage(mapped_concepts, key_source_concepts=None)
+    rel_cov = relational_coverage(outputs.mapped_relations, available_relations=None)
     return {
         "structural_consistency": struct_score,
         "concept_semantic_similarity": concept_sim,
@@ -104,6 +105,7 @@ def run_evaluation(corpus: List[AnalogyItem], llm: LLMClient, embedding_model: s
     for item in corpus:
         outputs = run_all_prompts(item, llm)
         metrics = _compute_per_item_metrics(item, outputs, embedding_model=embedding_model)
+        print(f"Processed {item.id}", flush=True)
 
         row = {
             "id": item.id,
@@ -134,7 +136,7 @@ def run_evaluation(corpus: List[AnalogyItem], llm: LLMClient, embedding_model: s
         dataset_metrics["analogy_auc"] = analogy_auc(
             [1.0 if p else 0.0 for p in class_preds], [1 if l else 0 for l in class_labels]
         )
-        dataset_metrics["inference_f1"] = inference_f1(class_preds, class_labels)
+        dataset_metrics["classification_f1"] = classification_f1(class_preds, class_labels)
 
     return {"rows": rows, "dataset_metrics": dataset_metrics}
 
@@ -157,8 +159,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--model",
         type=str,
-        default="meta-llama/Llama-3.1-8B-Instruct",
-        help="LLM model name (default: LLaMA-3.1 8B Instruct).",
+        default="Qwen/Qwen2.5-1.5B-Instruct",
+        help="LLM model name (default: Qwen2.5 1.5B Instruct).",
     )
     parser.add_argument(
         "--provider",

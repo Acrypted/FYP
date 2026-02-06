@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyd
+
+# Virtual environments
+.venv/
+.venv_clean/
+venv/
+
+# Test/Tool caches
+.pytest_cache/
+
+# Run artifacts
+outputs/
+models/
+results/model_outputs/
+
+# Editor files
+*.code-workspace

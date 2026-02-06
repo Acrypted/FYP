@@ -4,32 +4,27 @@ services:
     container_name: fyp-eval
     working_dir: /app
     volumes:
-      # Hugging Face + sentence-transformers cache and optionally local model weights
       - ./models:/models
-      # If your repo has a corpus folder, mount it (adjust if different)
-      - ./corpus:/app/corpus
-      # Persist outputs
+      - ./data/raw/corpus:/app/data/raw/corpus:ro
       - ./outputs:/app/outputs
     environment:
-      - HF_HOME=/models/.cache
-      - TRANSFORMERS_CACHE=/models/.cache
-      - SENTENCE_TRANSFORMERS_HOME=/models/.cache
-      # If your llm client uses OpenAI-compatible env vars:
-      # - OPENAI_BASE_URL=http://host.docker.internal:8000/v1
-      # - OPENAI_API_KEY=not-needed
+      HF_HOME: /models/.cache
+      TRANSFORMERS_CACHE: /models/.cache
+      SENTENCE_TRANSFORMERS_HOME: /models/.cache
+      TOKENIZERS_PARALLELISM: "false"
+      HUGGINGFACEHUB_API_TOKEN: ${HUGGINGFACEHUB_API_TOKEN}
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
               capabilities: [gpu]
-    # IMPORTANT: your evaluate.py uses relative imports (from .loader etc.).
-    # That typically means you must run it as a module within its package.
-    # Adjust the module path below to match your project structure.
     command: >
-      python -m evaluate
-      --corpus ./corpus
+      python -m src.eval.run
+      --study holyoak83
+      --corpus ./data/raw/corpus/Holyoak83
       --provider local
-      --model meta-llama/Llama-3.1-8B-Instruct
-      --csv ./outputs/analogy_pipeline_output.csv
-
+      --model Qwen/Qwen2.5-1.5B-Instruct
+      --out_prefix outputs/holyoak83
+    env_file:
+      - .env

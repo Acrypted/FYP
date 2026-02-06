@@ -1,23 +1,22 @@
 """
-Concept coverage metric: proportion of unique concepts accounted for by the mapping.
+Concept coverage: proportion of key source concepts that were mapped.
 """
 
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from typing import Iterable, List, Optional, Set
 
 
-def _extract_candidate_concepts(text: str) -> set:
-    return {tok.lower() for tok in re.findall(r"[A-Za-z]{3,}", text)}
+def _normalize_concept(c: str) -> str:
+    return re.sub(r"\s+", " ", c.lower().strip())
 
 
-def concept_coverage(mapped_concepts: Iterable[str], source_text: str, target_text: str) -> float:
-    mapped_set = set()
-    for entry in mapped_concepts:
-        for tok in re.findall(r"[A-Za-z]{3,}", entry):
-            mapped_set.add(tok.lower())
-    all_concepts = _extract_candidate_concepts(source_text) | _extract_candidate_concepts(target_text)
-    if not all_concepts:
-        return 0.0
-    return len(mapped_set) / len(all_concepts)
+def concept_coverage(mapped_concepts: Iterable[str], key_source_concepts: Optional[Iterable[str]] = None) -> Optional[float]:
+    if key_source_concepts is None:
+        return None
+    gold: Set[str] = {_normalize_concept(c) for c in key_source_concepts if c}
+    if not gold:
+        return None
+    mapped: Set[str] = {_normalize_concept(c) for c in mapped_concepts if c}
+    return len(mapped & gold) / len(gold)

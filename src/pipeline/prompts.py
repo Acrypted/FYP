@@ -28,6 +28,7 @@ def mapping_prompt(item: AnalogyItem) -> List[Dict[str, str]]:
         "containing near, far, and distractor pairs.\n"
         "Capture mapped nouns, mapped verbs, and mapped relations as pairs.\n"
         "Relations should be formatted as R(source_arg1, source_arg2) -> R(target_arg1, target_arg2).\n"
+        "Avoid identity/self mappings (do not map the same word to itself) and avoid duplicates.\n"
         'Output JSON only:\n'
         '{\n  "mapped_nouns": ["source_noun -> target_noun", ...],\n'
         '  "mapped_verbs": ["source_verb -> target_verb", ...],\n'
