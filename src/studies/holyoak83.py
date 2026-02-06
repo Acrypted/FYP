@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 import hashlib
 from pathlib import Path
 from typing import Dict, List, Mapping, Optional
 
 from .base import CanonicalItem, ParsedMappings, StudySpec
+from src.utils.json_utils import coerce_json
 
 
 class Holyoak83Study(StudySpec):
@@ -101,22 +101,41 @@ class Holyoak83Study(StudySpec):
     def build_prompt(self, item: CanonicalItem) -> str:
         return (
             "You are analysing an analogy item from study holyoak83.\n"
-            "Return STRICT JSON only, no prose. Schema:\n"
+            "Return STRICT JSON only, no prose.\n"
+            "Mapped concepts must be verbatim substrings from the SOURCE and TARGET blocks.\n"
+            "Do not use filenames, IDs, or other metadata.\n"
+            "Schema:\n"
             '{\n'
             '  "mapped_concepts": [{"src": "...", "tgt": "..."}, ...],\n'
             '  "mapped_relations": [{"src_relation":"...","tgt_relation":"...","arg_map":{"src":"tgt",...}}, ...],\n'
             '  "quality_score": <float between 0 and 1>,\n'
             '  "predicted_solution": "<short text>"\n'
             '}\n'
-            f"Item ID: {item.id}\n"
-            f"Source:\n{item.source_text}\n\nTarget:\n{item.target_text}\n"
+            "SOURCE:\n<<<SOURCE>>>\n"
+            f"{item.source_text}\n"
+            "<<<END SOURCE>>>\n"
+            "TARGET:\n<<<TARGET>>>\n"
+            f"{item.target_text}\n"
+            "<<<END TARGET>>>\n"
+        )
+
+    def build_prompt_light(self, item: CanonicalItem) -> str:
+        return (
+            "You are evaluating analogy quality for study holyoak83.\n"
+            "Return STRICT JSON only, no prose.\n"
+            "Do not use filenames, IDs, or other metadata.\n"
+            "Schema:\n"
+            '{ "quality_score": <float between 0 and 1> }\n'
+            "SOURCE:\n<<<SOURCE>>>\n"
+            f"{item.source_text}\n"
+            "<<<END SOURCE>>>\n"
+            "TARGET:\n<<<TARGET>>>\n"
+            f"{item.target_text}\n"
+            "<<<END TARGET>>>\n"
         )
 
     def parse_output(self, raw: str) -> ParsedMappings:
-        try:
-            data = json.loads(raw)
-        except Exception:
-            return ParsedMappings([], [], None, "", parse_error=True)
+        data = coerce_json(raw)
         required_keys = {"mapped_concepts", "mapped_relations", "quality_score", "predicted_solution"}
         if not required_keys.issubset(data):
             return ParsedMappings([], [], None, "", parse_error=True)

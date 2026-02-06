@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +8,7 @@ from typing import Dict, List, Mapping, Optional, Tuple
 import yaml
 
 from .base import CanonicalItem, ParsedMappings, StudySpec
+from src.utils.json_utils import coerce_json
 
 
 ROLE_PATTERNS = {
@@ -171,11 +171,15 @@ class GenericStudy(StudySpec):
             f"Source:\n{item.source_text}\n\nTarget:\n{item.target_text}\n"
         )
 
+    def build_prompt_light(self, item: CanonicalItem) -> str:
+        return (
+            "Return STRICT JSON only. Schema:\n"
+            '{ "quality_score": <float between 0 and 1> }\n'
+            f"Source:\n{item.source_text}\n\nTarget:\n{item.target_text}\n"
+        )
+
     def parse_output(self, raw: str) -> ParsedMappings:
-        try:
-            data = json.loads(raw)
-        except Exception:
-            return ParsedMappings([], [], None, "", parse_error=True)
+        data = coerce_json(raw)
         required = {"mapped_concepts", "mapped_relations", "quality_score", "predicted_solution"}
         if not required.issubset(data):
             return ParsedMappings([], [], None, "", parse_error=True)

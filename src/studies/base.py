@@ -39,6 +39,9 @@ class StudySpec(Protocol):
     def build_prompt(self, item: CanonicalItem) -> str:
         ...
 
+    def build_prompt_light(self, item: CanonicalItem) -> str:
+        ...
+
     def parse_output(self, raw: str) -> ParsedMappings:
         ...
 

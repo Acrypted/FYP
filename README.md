@@ -45,12 +45,19 @@ python -m src.eval.run `
   --corpus "./data/raw/corpus/Holyoak83" `
   --provider local `
   --model "Qwen/Qwen2.5-1.5B-Instruct" `
+  --prompt-mode full `
   --out_prefix outputs/holyoak83
 ```
 
 Outputs:
-- `outputs/holyoak83.jsonl`: per-item JSON (raw model output, parsed schema, per-item metrics)
+- `outputs/holyoak83.jsonl`: per-item JSON (model output, parsed schema, per-item metrics). If a repair was attempted, `model_output_raw` is the repaired output and `model_output_raw_initial` stores the original.
 - `outputs/holyoak83_summary.json`: dataset summary metrics grouped by `task_type`
+- `outputs/holyoak83.csv`: flattened per-item table (key metrics + parse/mapping validity)
+- `outputs/holyoak83.md`: markdown report with dataset summary and top mappings per item
+
+Notes:
+- `quality_score` is computed from metrics; the raw model score is preserved as `quality_score_model`.
+- `valid_mapping` indicates whether mapped concepts were grounded in the source/target text.
 
 ## Add a new study via YAML (no code changes)
 
@@ -62,6 +69,7 @@ python -m src.eval.run `
   --corpus "./data/raw/corpus/SomeStudy" `
   --provider local `
   --model "Qwen/Qwen2.5-1.5B-Instruct" `
+  --prompt-mode full `
   --out_prefix outputs/somestudy
 ```
 
@@ -70,6 +78,10 @@ YAML supports:
 - pairing strategies: `by_stem`, `by_folder`, `cartesian`
 - optional task rules and gold-label rules
 - capability gating (stimuli-only studies compute diagnostics only)
+
+Prompt modes:
+- `full` (default): request full mappings + quality score
+- `light`: request only `quality_score` for faster quality/discrimination runs
 
 ## Tests (optional)
 
