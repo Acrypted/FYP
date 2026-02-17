@@ -10,6 +10,20 @@ from src.utils.json_utils import coerce_json
 
 class Holyoak83Study(StudySpec):
     name = "holyoak83"
+    repair_schema_hint_full = (
+        "{\n"
+        '  "is_analogy": true,\n'
+        '  "confidence": 0.0,\n'
+        '  "relational_schema": "...",\n'
+        '  "role_mapping": [\n'
+        '    {"source_role":"...","target_role":"...","evidence":"..."}\n'
+        "  ],\n"
+        '  "surface_similarity_notes": ["..."],\n'
+        '  "candidate_inferences": [\n'
+        '    {"inference":"...","justification":"..."}\n'
+        "  ]\n"
+        "}"
+    )
 
     SOURCES = [
         "Holyoak83_Source_2 Commander.S.txt",
@@ -100,17 +114,24 @@ class Holyoak83Study(StudySpec):
 
     def build_prompt(self, item: CanonicalItem) -> str:
         return (
-            "You are analysing an analogy item from study holyoak83.\n"
-            "Return STRICT JSON only, no prose.\n"
-            "Mapped concepts must be verbatim substrings from the SOURCE and TARGET blocks.\n"
-            "Do not use filenames, IDs, or other metadata.\n"
-            "Schema:\n"
-            '{\n'
-            '  "mapped_concepts": [{"src": "...", "tgt": "..."}, ...],\n'
-            '  "mapped_relations": [{"src_relation":"...","tgt_relation":"...","arg_map":{"src":"tgt",...}}, ...],\n'
-            '  "quality_score": <float between 0 and 1>,\n'
-            '  "predicted_solution": "<short text>"\n'
-            '}\n'
+            "You are an evaluator of analogical reasoning, not an answer-key solver.\n\n"
+            "Task: Given two texts (SOURCE and TARGET), do your best to interpret whether an analogy exists and, if so, describe it. "
+            'Do NOT attempt to "match a known canonical solution" or optimise toward what you think the dataset expects. '
+            "Use only information present in the texts.\n\n"
+            "Output (JSON only):\n"
+            "{\n"
+            '  "is_analogy": true/false,\n'
+            '  "confidence": 0.0-1.0,\n'
+            '  "relational_schema": "one sentence abstract relation (no story details)",\n'
+            '  "role_mapping": [{"source_role":"...", "target_role":"...", "evidence":"short quote/phrase from each text"}],\n'
+            '  "surface_similarity_notes": ["briefly note any misleading surface matches you ignored"],\n'
+            '  "candidate_inferences": [{"inference":"...", "justification":"how it follows from the mapping"}]\n'
+            "}\n\n"
+            "Constraints:\n"
+            "- Prefer relational/causal structure over shared topics or keywords.\n"
+            "- Enforce one-to-one role mapping; if uncertain, omit the mapping rather than guessing.\n"
+            "- If no strong shared structure exists, set is_analogy=false and explain briefly in relational terms.\n"
+            "- Do not use filenames, IDs, or metadata tokens as roles.\n"
             "SOURCE:\n<<<SOURCE>>>\n"
             f"{item.source_text}\n"
             "<<<END SOURCE>>>\n"
@@ -136,38 +157,69 @@ class Holyoak83Study(StudySpec):
 
     def parse_output(self, raw: str) -> ParsedMappings:
         data = coerce_json(raw)
-        required_keys = {"mapped_concepts", "mapped_relations", "quality_score", "predicted_solution"}
+        required_keys = {
+            "is_analogy",
+            "confidence",
+            "relational_schema",
+            "role_mapping",
+            "surface_similarity_notes",
+            "candidate_inferences",
+        }
         if not required_keys.issubset(data):
             return ParsedMappings([], [], None, "", parse_error=True)
-        concepts = data.get("mapped_concepts") or []
-        rels = data.get("mapped_relations") or []
+        role_mapping = data.get("role_mapping") or []
         parsed_concepts = []
-        for c in concepts:
-            if isinstance(c, dict) and "src" in c and "tgt" in c:
-                parsed_concepts.append({"src": str(c["src"]), "tgt": str(c["tgt"])})
+        parsed_roles: List[Dict[str, str]] = []
+        for role in role_mapping:
+            if isinstance(role, dict) and {"source_role", "target_role", "evidence"}.issubset(role):
+                src_role = str(role["source_role"]).strip()
+                tgt_role = str(role["target_role"]).strip()
+                evidence = str(role["evidence"]).strip()
+                parsed_roles.append(
+                    {"source_role": src_role, "target_role": tgt_role, "evidence": evidence}
+                )
+                if src_role and tgt_role:
+                    parsed_concepts.append({"src": src_role, "tgt": tgt_role})
         parsed_rels = []
-        for r in rels:
-            if isinstance(r, dict) and {"src_relation", "tgt_relation", "arg_map"}.issubset(r):
-                arg_map = r.get("arg_map") or {}
-                if isinstance(arg_map, dict):
-                    parsed_rels.append(
-                        {
-                            "src_relation": str(r["src_relation"]),
-                            "tgt_relation": str(r["tgt_relation"]),
-                            "arg_map": {str(k): str(v) for k, v in arg_map.items()},
-                        }
-                    )
-        qs = data.get("quality_score")
+
+        conf = data.get("confidence")
         try:
-            qs_val = float(qs)
+            conf_val = float(conf)
         except Exception:
-            qs_val = None
+            conf_val = None
+
+        is_analogy_raw = data.get("is_analogy")
+        if isinstance(is_analogy_raw, bool):
+            is_analogy = is_analogy_raw
+        else:
+            is_analogy = None
+
+        notes_raw = data.get("surface_similarity_notes") or []
+        notes = [str(n) for n in notes_raw if isinstance(n, (str, int, float)) and str(n).strip()]
+        inferences_raw = data.get("candidate_inferences") or []
+        inferences: List[Dict[str, str]] = []
+        for inf in inferences_raw:
+            if isinstance(inf, dict):
+                inference_text = str(inf.get("inference", "")).strip()
+                justification = str(inf.get("justification", "")).strip()
+                if inference_text or justification:
+                    inferences.append(
+                        {"inference": inference_text, "justification": justification}
+                    )
+
+        relational_schema = str(data.get("relational_schema", "")).strip()
         return ParsedMappings(
             mapped_concepts=parsed_concepts,
             mapped_relations=parsed_rels,
-            quality_score=qs_val,
-            predicted_solution=str(data.get("predicted_solution", "")),
+            quality_score=conf_val,
+            predicted_solution=relational_schema,
             parse_error=False,
+            is_analogy=is_analogy,
+            confidence=conf_val,
+            relational_schema=relational_schema,
+            role_mapping=parsed_roles,
+            surface_similarity_notes=notes,
+            candidate_inferences=inferences,
         )
 
     def metrics_applicable(self, item: CanonicalItem) -> Mapping[str, bool]:

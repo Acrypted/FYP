@@ -56,8 +56,56 @@ Outputs:
 - `outputs/holyoak83.md`: markdown report with dataset summary and top mappings per item
 
 Notes:
+- Holyoak83 `full` mode now uses an analogy-evaluator schema with `is_analogy`, `confidence`, `relational_schema`, `role_mapping`, `surface_similarity_notes`, and `candidate_inferences`.
 - `quality_score` is computed from metrics; the raw model score is preserved as `quality_score_model`.
 - `valid_mapping` indicates whether mapped concepts were grounded in the source/target text.
+
+## Run: Markman97
+
+Place the Markman97 stimuli under:
+
+`data/raw/corpus/Markman97/`
+
+Run:
+
+```powershell
+python -m src.eval.run `
+  --study markman97 `
+  --corpus "./data/raw/corpus/Markman97" `
+  --provider local `
+  --model "Qwen/Qwen2.5-1.5B-Instruct" `
+  --prompt-mode full `
+  --out_prefix outputs/markman97
+```
+
+Notes:
+- The loader prefers `MK97_*` files when both `MK97_*` and `Markman97_*` variants are present.
+- Item pairing is source x target Cartesian, to measure analogical strength across all pairings.
+- This corpus currently has no built-in binary gold labels, so AUC remains `null` unless labels are added.
+
+## Run: Groq API (larger hosted models)
+
+Set your Groq API key:
+
+```powershell
+$env:GROQ_API_KEY="YOUR_GROQ_KEY"
+```
+
+Optional:
+- `GROQ_BASE_URL` (default: `https://api.groq.com/openai/v1`)
+- `GROQ_TIMEOUT_SECONDS` (default: `120`)
+
+Run:
+
+```powershell
+python -m src.eval.run `
+  --study markman97 `
+  --corpus "./data/raw/corpus/Markman97" `
+  --provider groq `
+  --model "llama-3.3-70b-versatile" `
+  --prompt-mode full `
+  --out_prefix outputs/markman97_groq
+```
 
 ## Add a new study via YAML (no code changes)
 

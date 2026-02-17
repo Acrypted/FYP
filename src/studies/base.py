@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Mapping, Optional, Protocol, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Protocol, Tuple
 
 
 @dataclass
@@ -11,6 +11,12 @@ class ParsedMappings:
     quality_score: Optional[float]
     predicted_solution: str
     parse_error: bool = False
+    is_analogy: Optional[bool] = None
+    confidence: Optional[float] = None
+    relational_schema: str = ""
+    role_mapping: Optional[List[Dict[str, str]]] = None
+    surface_similarity_notes: Optional[List[str]] = None
+    candidate_inferences: Optional[List[Dict[str, Any]]] = None
 
 
 @dataclass

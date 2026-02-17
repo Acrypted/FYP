@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.studies.holyoak83 import Holyoak83Study
+from src.studies.markman97 import Markman97Study
 from src.studies.config_family import load_study_config, GenericStudy
 from src.studies.base import ParsedMappings, StudySpec
 from llm_clients import load_model  # root-level client module
@@ -22,6 +23,7 @@ from src.utils.json_utils import coerce_json
 
 STUDIES: Dict[str, StudySpec] = {
     "holyoak83": Holyoak83Study(),
+    "markman97": Markman97Study(),
 }
 
 FULL_SCHEMA_HINT = (
@@ -45,6 +47,11 @@ CSV_COLUMNS = [
     "task_type",
     "condition",
     "gold_is_analogy",
+    "is_analogy",
+    "confidence",
+    "finish_reason",
+    "output_tokens",
+    "relational_schema",
     "parse_error",
     "valid_mapping",
     "mapping_size",
@@ -55,6 +62,7 @@ CSV_COLUMNS = [
     "num_mapped_concepts",
     "num_mapped_relations",
     "predicted_solution",
+    "zero_mapping_raw_excerpt",
 ]
 
 
@@ -155,18 +163,39 @@ def _compute_quality_score(
 
 
 def _parse_with_repair(
-    raw: str,
+    initial_raw: str,
+    initial_meta: Dict[str, Any],
     parse_fn: Callable[[str], ParsedMappings],
     llm,
     schema_hint: str,
-) -> Tuple[ParsedMappings, str, Optional[str], bool]:
-    parsed = parse_fn(raw)
+) -> Tuple[
+    ParsedMappings,
+    str,
+    Optional[str],
+    bool,
+    Dict[str, Any],
+    Optional[Dict[str, Any]],
+]:
+    parsed = parse_fn(initial_raw)
     if not parsed.parse_error:
-        return parsed, raw, None, False
-    repair_prompt = _build_repair_prompt(schema_hint, raw)
-    repaired = llm.generate(repair_prompt)
+        return parsed, initial_raw, None, False, initial_meta, None
+    repair_prompt = _build_repair_prompt(schema_hint, initial_raw)
+    repaired, repaired_meta = _generate_with_meta(llm, repair_prompt)
     repaired_parsed = parse_fn(repaired)
-    return repaired_parsed, repaired, raw, True
+    return repaired_parsed, repaired, initial_raw, True, repaired_meta, initial_meta
+
+
+def _generate_with_meta(llm, prompt: str) -> Tuple[str, Dict[str, Any]]:
+    generate_with_meta = getattr(llm, "generate_with_meta", None)
+    if callable(generate_with_meta):
+        try:
+            raw, meta = generate_with_meta(prompt)
+            if isinstance(meta, dict):
+                return raw, meta
+            return raw, {}
+        except Exception:
+            pass
+    return llm.generate(prompt), {}
 
 
 def _row_for_csv(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -180,6 +209,11 @@ def _row_for_csv(row: Dict[str, Any]) -> Dict[str, Any]:
         "task_type": row.get("task_type"),
         "condition": row.get("condition"),
         "gold_is_analogy": row.get("gold_is_analogy"),
+        "is_analogy": row.get("is_analogy"),
+        "confidence": row.get("confidence"),
+        "finish_reason": row.get("finish_reason"),
+        "output_tokens": row.get("output_tokens"),
+        "relational_schema": row.get("relational_schema"),
         "parse_error": row.get("parse_error"),
         "valid_mapping": metrics.get("valid_mapping"),
         "mapping_size": metrics.get("mapping_size"),
@@ -190,6 +224,7 @@ def _row_for_csv(row: Dict[str, Any]) -> Dict[str, Any]:
         "num_mapped_concepts": len(mapped_concepts),
         "num_mapped_relations": len(mapped_relations),
         "predicted_solution": parsed.get("predicted_solution"),
+        "zero_mapping_raw_excerpt": row.get("zero_mapping_raw_excerpt"),
     }
 
 
@@ -259,6 +294,11 @@ def _write_markdown_report(
         lines.append(f"| task_type | {row.get('task_type')} |")
         lines.append(f"| condition | {row.get('condition')} |")
         lines.append(f"| gold_is_analogy | {row.get('gold_is_analogy')} |")
+        lines.append(f"| is_analogy | {row.get('is_analogy')} |")
+        lines.append(f"| confidence | {row.get('confidence')} |")
+        lines.append(f"| finish_reason | {row.get('finish_reason')} |")
+        lines.append(f"| output_tokens | {row.get('output_tokens')} |")
+        lines.append(f"| relational_schema | {row.get('relational_schema')} |")
         lines.append(f"| parse_error | {row.get('parse_error')} |")
         lines.append(f"| valid_mapping | {metrics.get('valid_mapping')} |")
         lines.append(f"| mapping_size | {metrics.get('mapping_size')} |")
@@ -268,14 +308,20 @@ def _write_markdown_report(
         lines.append(f"| quality_score_model | {metrics.get('quality_score_model')} |")
 
         lines.append("")
-        lines.append("Top concept mappings (max 5)")
-        lines.append("| # | src | tgt |")
-        lines.append("| --- | --- | --- |")
-        if mapped_concepts:
+        role_mapping = parsed.get("role_mapping") or []
+        lines.append("Top role mappings (max 5)")
+        lines.append("| # | source_role | target_role | evidence |")
+        lines.append("| --- | --- | --- | --- |")
+        if role_mapping:
+            for idx, role in enumerate(role_mapping[:5], start=1):
+                lines.append(
+                    f"| {idx} | {role.get('source_role', '')} | {role.get('target_role', '')} | {role.get('evidence', '')} |"
+                )
+        elif mapped_concepts:
             for idx, c in enumerate(mapped_concepts[:5], start=1):
-                lines.append(f"| {idx} | {c.get('src', '')} | {c.get('tgt', '')} |")
+                lines.append(f"| {idx} | {c.get('src', '')} | {c.get('tgt', '')} |  |")
         else:
-            lines.append("| - | - | - |")
+            lines.append("| - | - | - | - |")
 
         lines.append("")
         lines.append("Top relation mappings (max 5)")
@@ -326,10 +372,17 @@ def run_study(
         else:
             prompt = study.build_prompt(item)
             parse_fn = study.parse_output
-            schema_hint = FULL_SCHEMA_HINT
+            schema_hint = getattr(study, "repair_schema_hint_full", FULL_SCHEMA_HINT)
 
-        raw = llm.generate(prompt)
-        parsed, final_raw, initial_raw, repair_attempted = _parse_with_repair(raw, parse_fn, llm, schema_hint)
+        initial_raw_generated, initial_meta_generated = _generate_with_meta(llm, prompt)
+        (
+            parsed,
+            final_raw,
+            initial_raw,
+            repair_attempted,
+            final_meta,
+            initial_meta,
+        ) = _parse_with_repair(initial_raw_generated, initial_meta_generated, parse_fn, llm, schema_hint)
         item.model_output_raw = final_raw
         item.parsed = parsed if not parsed.parse_error else None
         metrics: Dict[str, Any] = {}
@@ -395,6 +448,11 @@ def run_study(
                 )
         else:
             metrics["valid_mapping"] = None
+        zero_mapping_raw_excerpt: Optional[str] = None
+        if metrics.get("mapping_size") == 0:
+            zero_mapping_raw_excerpt = (item.model_output_raw or "")[:500]
+            print(f"[diag][zero_mapping] id={item.id} raw={zero_mapping_raw_excerpt}")
+
         per_item.append(
             {
                 "id": item.id,
@@ -402,11 +460,19 @@ def run_study(
                 "task_type": item.task_type,
                 "condition": item.condition,
                 "gold_is_analogy": item.gold_is_analogy,
+                "is_analogy": item.parsed.is_analogy if item.parsed else None,
+                "confidence": item.parsed.confidence if item.parsed else None,
+                "finish_reason": final_meta.get("finish_reason"),
+                "output_tokens": final_meta.get("output_tokens"),
+                "finish_reason_initial": initial_meta.get("finish_reason") if initial_meta else None,
+                "output_tokens_initial": initial_meta.get("output_tokens") if initial_meta else None,
+                "relational_schema": item.parsed.relational_schema if item.parsed else None,
                 "valid_mapping": metrics.get("valid_mapping"),
                 "model_output_raw": item.model_output_raw,
                 "model_output_raw_initial": initial_raw,
                 "repair_attempted": repair_attempted,
                 "parse_error": parsed.parse_error,
+                "zero_mapping_raw_excerpt": zero_mapping_raw_excerpt,
                 "parsed": item.parsed.__dict__ if item.parsed else None,
                 "metrics": metrics,
             }
