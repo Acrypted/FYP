@@ -1,0 +1,24 @@
+﻿name: bassok90
+root: data/raw/corpus/Bassok90
+source_glob: "**/*Source*.txt*"
+target_glob: "**/*Target*.txt*"
+pairing_strategy: cartesian
+task_rules:
+  - pattern: "(?i)near"
+    task_type: near
+  - pattern: "(?i)far"
+    task_type: far
+  - pattern: "(?i)distractor|falsanag|mereapp|litsim|nonsystm"
+    task_type: distractor
+  - pattern: "(?i)trueanag|analogy"
+    task_type: analogy
+capabilities:
+  auc: true
+  quality_corr: false
+gold_label_rules:
+  - source_pattern: "(?i)distractor|falsanag|mereapp|litsim|nonsystm|false"
+    target_pattern: null
+    gold_is_analogy: 0
+  - source_pattern: "(?i)near|far|trueanag|analogy|solution|convergence"
+    target_pattern: null
+    gold_is_analogy: 1

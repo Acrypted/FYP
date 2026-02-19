@@ -1,4 +1,0 @@
-
-Boston’s botanical garden is famous for the variety of its exotic species. One summer, a large fire developed in a central sector of the garden. The Fire Chief said that the water contained in the garden’s pond would suffice to suffocate the fire, but only if pumped by the largest jet at a rate of at least 1000L per minute. The authorities of the garden did not authorize the use of a water jet of such power, since it would irreversibly damage the exotic specimens of the garden. The Fire Chief called all the nearby fire stations, and asked them to send their low-power pumps immediately. When the pumps arrived, he connected them to the pond, pointed them to the fire from different directions, and turned them on all at once. Since they collectively carried more than 1000L per minute, they suffocated the fire. And as each individual jet was rather weak, the exotic specimens were not irreversibly harmed.
-
-

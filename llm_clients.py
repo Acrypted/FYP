@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from abc import ABC, abstractmethod
@@ -113,23 +114,7 @@ class GroqClient(LLMClient):
             "max_tokens": self.max_new_tokens,
             "temperature": max(self.temperature, 0.0),
         }
-        request = urllib.request.Request(
-            url=f"{self.base_url}/chat/completions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
-                body = response.read().decode("utf-8")
-        except urllib.error.HTTPError as exc:
-            details = exc.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Groq API HTTP {exc.code}: {details}") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"Groq API request failed: {exc}") from exc
+        body = self._post_chat(payload)
 
         try:
             data = json.loads(body)
@@ -158,6 +143,53 @@ class GroqClient(LLMClient):
             "output_tokens": usage.get("completion_tokens"),
         }
         return text, meta
+
+    def _post_chat(self, payload: Dict[str, Any]) -> str:
+        url = f"{self.base_url}/chat/completions"
+        raw = json.dumps(payload).encode("utf-8")
+        common_headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        # Some networks block the default Python-urllib user agent (Cloudflare 1010).
+        header_candidates = [
+            {
+                **common_headers,
+                "User-Agent": "FinalYearProject/1.0 (python urllib)",
+            },
+            {
+                **common_headers,
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/124.0.0.0 Safari/537.36"
+                ),
+            },
+        ]
+        last_exc: Optional[Exception] = None
+        for i, headers in enumerate(header_candidates):
+            request = urllib.request.Request(url=url, data=raw, headers=headers, method="POST")
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
+                    return response.read().decode("utf-8")
+            except urllib.error.HTTPError as exc:
+                details = exc.read().decode("utf-8", errors="replace")
+                # Retry once with alternate headers when Cloudflare blocks the request.
+                if exc.code == 403 and "1010" in details and i < len(header_candidates) - 1:
+                    last_exc = RuntimeError(f"Groq API HTTP {exc.code}: {details}")
+                    time.sleep(0.2)
+                    continue
+                raise RuntimeError(f"Groq API HTTP {exc.code}: {details}") from exc
+            except urllib.error.URLError as exc:
+                last_exc = RuntimeError(f"Groq API request failed: {exc}")
+                if i < len(header_candidates) - 1:
+                    time.sleep(0.2)
+                    continue
+                raise last_exc from exc
+        if last_exc:
+            raise last_exc
+        raise RuntimeError("Groq API request failed with an unknown error.")
 
 
 MODEL_ALIASES: Dict[str, Tuple[str, str]] = {

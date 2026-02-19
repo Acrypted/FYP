@@ -45,7 +45,7 @@ python -m src.eval.run `
   --corpus "./data/raw/corpus/Holyoak83" `
   --provider local `
   --model "Qwen/Qwen2.5-1.5B-Instruct" `
-  --prompt-mode full `
+  --prompt-mode probes `
   --out_prefix outputs/holyoak83
 ```
 
@@ -56,9 +56,11 @@ Outputs:
 - `outputs/holyoak83.md`: markdown report with dataset summary and top mappings per item
 
 Notes:
-- Holyoak83 `full` mode now uses an analogy-evaluator schema with `is_analogy`, `confidence`, `relational_schema`, `role_mapping`, `surface_similarity_notes`, and `candidate_inferences`.
-- `quality_score` is computed from metrics; the raw model score is preserved as `quality_score_model`.
-- `valid_mapping` indicates whether mapped concepts were grounded in the source/target text.
+- `probes` mode runs three capability probes per item: mapping, schema abstraction, and transfer.
+- Mapping probe requires both `role_mapping` and predicate-level `relation_mappings`.
+- Mapping probe now also returns `pair_inferences` (`src`, `tgt`, `why_related`) for explicit pair-level rationale.
+- Transfer probe now returns `novel_analogy` (a fresh analogy sentence generated from source-target structure).
+- Summary now reports `mean_alignment_quality`, `mean_abstraction_quality`, `mean_transfer_correctness`, and `relation_failure_rate`.
 
 ## Run: Markman97
 
@@ -74,7 +76,7 @@ python -m src.eval.run `
   --corpus "./data/raw/corpus/Markman97" `
   --provider local `
   --model "Qwen/Qwen2.5-1.5B-Instruct" `
-  --prompt-mode full `
+  --prompt-mode probes `
   --out_prefix outputs/markman97
 ```
 
@@ -128,8 +130,61 @@ YAML supports:
 - capability gating (stimuli-only studies compute diagnostics only)
 
 Prompt modes:
-- `full` (default): request full mappings + quality score
+- `probes` (default): request mapping/schema/transfer via separate strict JSON probes
+- `full`: request full mappings + quality score in one response
 - `light`: request only `quality_score` for faster quality/discrimination runs
+
+Context budget controls:
+- `--context-window`: max input context budget used by runner (model-aware defaults: `8B -> 6000`, `70B -> 360000`)
+- `--output-tokens`: reserved generation budget (default `700`)
+- If an item exceeds budget, source/target text is auto-truncated with `truncated_input=true` in outputs.
+
+## Run any corpus study by name
+
+Generic study configs are now provided under `src/studies/specs/` for:
+
+- `antonietti01`
+- `antonietti01b`
+- `bassok90`
+- `caplan99`
+- `duncker45`
+- `gentner09`
+- `gentner86`
+- `gick83`
+- `holyoak80`
+- `holyoak84`
+- `holyoak87`
+- `keane87`
+- `keane95`
+- `kurtz07`
+- `ratterman98`
+- `trench20`
+- `wharton94`
+- `wharton96`
+
+Run one study (no `--corpus` needed; it uses the YAML `root`):
+
+```powershell
+python -m src.eval.run `
+  --study wharton96 `
+  --provider groq `
+  --model "llama-3.1-8b-instant" `
+  --prompt-mode probes `
+  --out_prefix outputs/wharton96
+```
+
+Run all configured generic studies:
+
+```powershell
+$studies = @(
+  "antonietti01","antonietti01b","bassok90","caplan99","duncker45",
+  "gentner09","gentner86","gick83","holyoak80","holyoak84","holyoak87",
+  "keane87","keane95","kurtz07","ratterman98","trench20","wharton94","wharton96"
+)
+foreach ($s in $studies) {
+  python -m src.eval.run --study $s --provider groq --model "llama-3.1-8b-instant" --prompt-mode probes --out_prefix ("outputs/" + $s)
+}
+```
 
 ## Tests (optional)
 

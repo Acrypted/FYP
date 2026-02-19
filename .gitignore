@@ -15,6 +15,14 @@ venv/
 outputs/
 models/
 results/model_outputs/
+Logs/
 
 # Editor files
 *.code-workspace
+
+# Private/local datasets and secrets
+data/
+.env
+.env.*
+*.pem
+*.key
